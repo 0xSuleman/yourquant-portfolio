@@ -4,6 +4,8 @@ title: TradingView alerts and strategy
 
 # One signal rule for alerts and backtests
 
+[Browse the script library](scripts.html) for the full TradingView suite and download.
+
 I implemented a Donchian breakout as two Pine v6 scripts. The indicator marks the candle that actually confirmed the breakout. The companion strategy uses the same marker rule and models the fill separately.
 
 [Open the interactive Replay Lab](lab.html) to inspect the same signal rule under synthetic trend, range, and gap scenarios. The lab includes its own documented order model and a downloadable ledger.

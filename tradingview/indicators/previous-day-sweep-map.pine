@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+indicator("YourQuant Previous Day Sweep Map", overlay = true)
+
+int atrLength = input.int(14, "ATR length", minval = 2)
+float minBeyond = input.float(0.1, "Minimum sweep penetration (ATR)", minval = 0, step = 0.05)
+float minReturn = input.float(0.05, "Minimum close back inside (ATR)", minval = 0, step = 0.05)
+bool onePerLevel = input.bool(true, "First qualified sweep per side per day")
+bool showMid = input.bool(true, "Show prior day midpoint")
+if barstate.isfirst and not timeframe.isintraday
+    runtime.error("Use a standard intraday chart.")
+
+[priorHigh, priorLow, priorClose] = request.security(syminfo.tickerid, "D", [high[1], low[1], close[1]], lookahead = barmerge.lookahead_on)
+bool newDay = timeframe.change("D")
+float atr = ta.atr(atrLength)[1]
+bool valid = not na(priorHigh) and not na(priorLow) and atr > 0
+
+var bool sweptHigh = false
+var bool sweptLow = false
+if newDay
+    sweptHigh := false
+    sweptLow := false
+
+bool highReject = valid and high > priorHigh + atr * minBeyond and close < priorHigh - atr * minReturn and close > priorLow
+bool lowReject = valid and low < priorLow - atr * minBeyond and close > priorLow + atr * minReturn and close < priorHigh
+// In a bar that sweeps both sides, OHLC does not establish which side failed first.
+bool ambiguous = barstate.isconfirmed and highReject and lowReject
+bool shortSignal = barstate.isconfirmed and highReject and not ambiguous and (not onePerLevel or not sweptHigh)
+bool longSignal = barstate.isconfirmed and lowReject and not ambiguous and (not onePerLevel or not sweptLow)
+if shortSignal
+    sweptHigh := true
+if longSignal
+    sweptLow := true
+
+top = plot(priorHigh, "Previous daily high", #925222, style = plot.style_stepline)
+bottom = plot(priorLow, "Previous daily low", #208070, style = plot.style_stepline)
+plot(showMid ? math.avg(priorHigh, priorLow) : na, "Previous range midpoint", color.new(#697788, 38), style = plot.style_stepline)
+plot(priorClose, "Previous daily close", display = display.data_window)
+fill(top, bottom, color.new(#4b637e, 95))
+plotshape(shortSignal, "Prior high rejection", shape.triangledown, location.abovebar, #bf533c, size = size.small)
+plotshape(longSignal, "Prior low rejection", shape.triangleup, location.belowbar, #16806a, size = size.small)
+plotshape(ambiguous, "Both sides touched", shape.xcross, location.abovebar, #a47826, size = size.tiny)
+alertcondition(shortSignal, "Prior day high sweep", "A confirmed bar rejected the prior day high on {{ticker}}.")
+alertcondition(longSignal, "Prior day low sweep", "A confirmed bar rejected the prior day low on {{ticker}}.")
+alertcondition(ambiguous, "Ambiguous daily sweep", "Both prior-day levels were swept on one bar on {{ticker}}.")

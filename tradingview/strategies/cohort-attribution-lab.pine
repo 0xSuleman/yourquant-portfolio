@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+strategy("YourQuant Cohort Attribution Lab", overlay = true, pyramiding = 0,
+    initial_capital = 10000, default_qty_type = strategy.percent_of_equity, default_qty_value = 10,
+    commission_type = strategy.commission.percent, commission_value = 0.05, slippage = 2,
+    backtest_fill_limits_assumption = 1, process_orders_on_close = false, calc_on_every_tick = false)
+
+// Windows partition signal timestamps; both use the same rules and one account.
+// Use a separately frozen dataset if you need a true out-of-sample study.
+string sectionWindows = "Cohort windows (UTC)"
+int startTime = input.time(timestamp("01 Jan 2024 00:00 +0000"), "Start", group = sectionWindows)
+int splitTime = input.time(timestamp("01 Jan 2025 00:00 +0000"), "Split", group = sectionWindows)
+int endTime = input.time(timestamp("01 Dec 2026 00:00 +0000"), "End", group = sectionWindows)
+string runMode = input.string("Both", "Trade windows", options = ["Both", "Earlier only", "Later only"], group = sectionWindows)
+int minSample = input.int(30, "Minimum trades to show ratios", minval = 5, maxval = 500, group = sectionWindows)
+
+string sectionSignal = "Signal rule"
+int channelBars = input.int(32, "Prior channel bars", minval = 5, maxval = 500, group = sectionSignal)
+int adxLength = input.int(14, "ADX lookback", minval = 3, group = sectionSignal)
+float minADX = input.float(18, "Minimum ADX", minval = 0, maxval = 100, group = sectionSignal)
+float minWidth = input.float(1, "Minimum channel width in ATR", minval = 0, group = sectionSignal)
+float maxWidth = input.float(12, "Maximum channel width in ATR", minval = 1, group = sectionSignal)
+bool volumeGate = input.bool(false, "Require relative volume", group = sectionSignal)
+float volumeMultiple = input.float(1.15, "Minimum relative volume", minval = 0.1, group = sectionSignal)
+string directionMode = input.string("Both", "Trade direction", options = ["Both", "Long only", "Short only"], group = sectionSignal)
+
+string sectionOrders = "Order model"
+int atrLength = input.int(14, "ATR length", minval = 3, group = sectionOrders)
+float stopATR = input.float(2, "Stop distance in ATR", minval = 0.25, group = sectionOrders)
+float targetR = input.float(1.6, "Target distance in R", minval = 0.25, group = sectionOrders)
+int holdBars = input.int(30, "Maximum holding bars", minval = 1, group = sectionOrders)
+int cooldownBars = input.int(2, "Wait bars after a close", minval = 0, group = sectionOrders)
+bool flattenWindow = input.bool(true, "Submit flatten outside selected windows", group = sectionOrders)
+
+if barstate.isfirst and (not chart.is_standard or startTime >= splitTime or splitTime >= endTime or maxWidth <= minWidth)
+    runtime.error("Use standard OHLC and ordered start, split and end dates. Maximum width must exceed minimum width.")
+
+type Cohort
+    int crossings = 0
+    int qualified = 0
+    int submitted = 0
+    int trades = 0
+    int longs = 0
+    int shorts = 0
+    int wins = 0
+    int losses = 0
+    int flatTrades = 0
+    float pnl = 0.0
+    float commission = 0.0
+    float positives = 0.0
+    float negatives = 0.0
+    float holding = 0.0
+    float adverseTotal = 0.0
+    float adverseMax = 0.0
+    float favorableTotal = 0.0
+    float meanPnl = 0.0
+    float m2Pnl = 0.0
+    float worstTrade = na
+    float bestTrade = na
+
+method recordTrade(Cohort cohort, int idx) =>
+    float net = strategy.closedtrades.profit(idx)
+    float fees = strategy.closedtrades.commission(idx)
+    float signedSize = strategy.closedtrades.size(idx)
+    float adverse = strategy.closedtrades.max_drawdown(idx)
+    float favorable = strategy.closedtrades.max_runup(idx)
+    int age = strategy.closedtrades.exit_bar_index(idx) - strategy.closedtrades.entry_bar_index(idx) + 1
+    cohort.trades += 1
+    cohort.longs += signedSize > 0 ? 1 : 0
+    cohort.shorts += signedSize < 0 ? 1 : 0
+    cohort.wins += net > 0 ? 1 : 0
+    cohort.losses += net < 0 ? 1 : 0
+    cohort.flatTrades += net == 0 ? 1 : 0
+    cohort.pnl += net
+    cohort.commission += fees
+    cohort.positives += math.max(0, net)
+    cohort.negatives += math.max(0, -net)
+    cohort.holding += age
+    cohort.adverseTotal += nz(adverse)
+    cohort.adverseMax := math.max(cohort.adverseMax, nz(adverse))
+    cohort.favorableTotal += nz(favorable)
+    cohort.worstTrade := na(cohort.worstTrade) ? net : math.min(cohort.worstTrade, net)
+    cohort.bestTrade := na(cohort.bestTrade) ? net : math.max(cohort.bestTrade, net)
+    float delta = net - cohort.meanPnl
+    cohort.meanPnl += delta / cohort.trades
+    cohort.m2Pnl += delta * (net - cohort.meanPnl)
+
+var Cohort earlier = Cohort.new()
+var Cohort later = Cohort.new()
+var int processed = 0
+var int lastExitBar = na
+var int unattributed = 0
+var int omittedByPlatform = 0
+float atr = ta.atr(atrLength)
+float upper = ta.highest(high, channelBars)[1]
+float lower = ta.lowest(low, channelBars)[1]
+float width = atr > 0 ? (upper - lower) / atr : na
+[_, _, adx] = ta.dmi(adxLength, adxLength)
+float volumeMean = ta.sma(volume, channelBars)[1]
+float relVolume = volumeMean > 0 ? volume / volumeMean : na
+bool crossUp = ta.crossover(close, upper)
+bool crossDown = ta.crossunder(close, lower)
+bool longCross = crossUp and directionMode != "Short only"
+bool shortCross = crossDown and directionMode != "Long only"
+
+if barstate.isconfirmed and strategy.closedtrades > processed
+    int first = math.max(processed, nz(strategy.closedtrades.first_index, 0))
+    omittedByPlatform += first - processed
+    for i = first to strategy.closedtrades - 1
+        string entryId = strategy.closedtrades.entry_id(i)
+        if str.startswith(entryId, "A ")
+            earlier.recordTrade(i)
+        else if str.startswith(entryId, "B ")
+            later.recordTrade(i)
+        else
+            unattributed += 1
+        lastExitBar := strategy.closedtrades.exit_bar_index(i)
+    processed := strategy.closedtrades
+
+int signalStamp = time_close
+bool inEarlier = signalStamp >= startTime and signalStamp < splitTime and runMode != "Later only"
+bool inLater = signalStamp >= splitTime and signalStamp < endTime and runMode != "Earlier only"
+bool inWindow = inEarlier or inLater
+bool raw = barstate.isconfirmed and inWindow and bar_index > channelBars and atr > 0 and (longCross or shortCross)
+bool qualified = raw and adx >= minADX and width >= minWidth and width <= maxWidth and
+                 (not volumeGate or relVolume >= volumeMultiple)
+bool canEnter = strategy.position_size == 0 and (na(lastExitBar) or bar_index - lastExitBar > cooldownBars)
+
+if raw
+    Cohort cohort = inEarlier ? earlier : later
+    cohort.crossings += 1
+    if qualified
+        cohort.qualified += 1
+        if canEnter
+            cohort.submitted += 1
+            string entryId = (inEarlier ? "A " : "B ") + (longCross ? "long" : "short")
+            int riskTicks = math.max(1, int(math.ceil(atr * stopATR / syminfo.mintick)))
+            int targetTicks = math.max(1, int(math.round(riskTicks * targetR)))
+            strategy.entry(entryId, longCross ? strategy.long : strategy.short)
+            strategy.exit("ATR bracket", entryId, loss = riskTicks, profit = targetTicks)
+
+if barstate.isconfirmed and strategy.opentrades > 0
+    int held = bar_index - strategy.opentrades.entry_bar_index(0) + 1
+    if held >= holdBars or (flattenWindow and not inWindow)
+        strategy.close_all(comment = held >= holdBars ? "Holding limit" : "Window boundary")
+
+plot(upper, "Prior channel upper", #16806a)
+plot(lower, "Prior channel lower", #bf533c)
+plot(width, "Channel width (ATR)", display = display.data_window)
+plot(relVolume, "Relative volume", display = display.data_window)
+plot(adx, "ADX", display = display.data_window)
+plotshape(qualified and canEnter and longCross, "Qualified long", shape.triangleup, location.belowbar, #16806a, size = size.tiny)
+plotshape(qualified and canEnter and shortCross, "Qualified short", shape.triangledown, location.abovebar, #bf533c, size = size.tiny)
+
+formatNumber(float value) =>
+    na(value) ? "—" : str.tostring(value, "#.00")
+
+formatRatio(Cohort cohort) =>
+    cohort.trades < minSample or cohort.negatives <= 0 ? "—" : formatNumber(cohort.positives / cohort.negatives)
+
+formatWinRate(Cohort cohort) =>
+    cohort.trades < minSample ? "—" : formatNumber(100.0 * cohort.wins / cohort.trades) + "%"
+
+average(float value, int n) =>
+    n <= 0 ? na : value / n
+
+dispersion(Cohort cohort) =>
+    cohort.trades < minSample ? na : math.sqrt(math.max(0, cohort.m2Pnl / (cohort.trades - 1)))
+
+var table report = table.new(position.top_right, 3, 21, border_width = 1, border_color = color.new(#647182, 60))
+row(int index, string metric, string left, string right) =>
+    color background = color.new(chart.bg_color, 5)
+    table.cell(report, 0, index, metric, bgcolor = background, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_left)
+    table.cell(report, 1, index, left, bgcolor = background, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_right)
+    table.cell(report, 2, index, right, bgcolor = background, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_right)
+
+if barstate.islast
+    row(0, "Signal cohorts", "Earlier", "Later")
+    row(1, "Raw crossings", str.tostring(earlier.crossings), str.tostring(later.crossings))
+    row(2, "Qualified crossings", str.tostring(earlier.qualified), str.tostring(later.qualified))
+    row(3, "Entry orders submitted", str.tostring(earlier.submitted), str.tostring(later.submitted))
+    row(4, "Closed trades", str.tostring(earlier.trades), str.tostring(later.trades))
+    row(5, "Long / short closes", str.tostring(earlier.longs) + " / " + str.tostring(earlier.shorts), str.tostring(later.longs) + " / " + str.tostring(later.shorts))
+    row(6, "Win / loss / flat", str.tostring(earlier.wins) + " / " + str.tostring(earlier.losses) + " / " + str.tostring(earlier.flatTrades), str.tostring(later.wins) + " / " + str.tostring(later.losses) + " / " + str.tostring(later.flatTrades))
+    row(7, "Win rate", formatWinRate(earlier), formatWinRate(later))
+    row(8, "Trade P/L (" + strategy.account_currency + ")", formatNumber(earlier.pnl), formatNumber(later.pnl))
+    row(9, "Commission paid", formatNumber(earlier.commission), formatNumber(later.commission))
+    row(10, "Net profit factor", formatRatio(earlier), formatRatio(later))
+    row(11, "Mean trade P/L", formatNumber(average(earlier.pnl, earlier.trades)), formatNumber(average(later.pnl, later.trades)))
+    row(12, "Trade P/L deviation", formatNumber(dispersion(earlier)), formatNumber(dispersion(later)))
+    row(13, "Best / worst", formatNumber(earlier.bestTrade) + " / " + formatNumber(earlier.worstTrade), formatNumber(later.bestTrade) + " / " + formatNumber(later.worstTrade))
+    row(14, "Mean holding bars", formatNumber(average(earlier.holding, earlier.trades)), formatNumber(average(later.holding, later.trades)))
+    row(15, "Mean / worst trade drawdown", formatNumber(average(earlier.adverseTotal, earlier.trades)) + " / " + formatNumber(earlier.adverseMax), formatNumber(average(later.adverseTotal, later.trades)) + " / " + formatNumber(later.adverseMax))
+    row(16, "Mean trade run-up", formatNumber(average(earlier.favorableTotal, earlier.trades)), formatNumber(average(later.favorableTotal, later.trades)))
+    row(17, "Qualified but not submitted",
+        str.tostring(earlier.qualified - earlier.submitted),
+        str.tostring(later.qualified - later.submitted))
+    row(18, "Commission per close",
+        formatNumber(average(earlier.commission, earlier.trades)),
+        formatNumber(average(later.commission, later.trades)))
+    row(19, "Signal window starts (UTC)",
+        str.format_time(startTime, "yyyy-MM-dd", "UTC"),
+        str.format_time(splitTime, "yyyy-MM-dd", "UTC"))
+
+float reconciliation = strategy.netprofit - earlier.pnl - later.pnl
+bool reconciled = unattributed == 0 and omittedByPlatform == 0 and math.abs(reconciliation) < 0.01
+if barstate.islast
+    row(20, "Cohort ledger check",
+        reconciled ? "Reconciles" : "Review",
+        formatNumber(reconciliation))
+
+plot(unattributed, "Closed trades missing cohort ID", display = display.data_window)
+plot(omittedByPlatform, "Closed trades no longer retained by platform", display = display.data_window)
+plot(reconciliation, "Strategy net profit minus cohort P/L", display = display.data_window)

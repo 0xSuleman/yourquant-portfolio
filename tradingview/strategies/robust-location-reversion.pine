@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+strategy("YourQuant Robust Median Reversion", overlay = true, pyramiding = 0,
+    initial_capital = 10000, default_qty_type = strategy.percent_of_equity, default_qty_value = 10,
+    commission_type = strategy.commission.percent, commission_value = 0.05, slippage = 2,
+    process_orders_on_close = false, calc_on_every_tick = false)
+
+int window = input.int(45, "Median/MAD window", minval = 15, maxval = 150)
+float threshold = input.float(2.1, "Re-entry threshold in robust z", minval = 0.5, step = 0.1)
+float maxAdx = input.float(24, "Maximum ADX for entry", minval = 5, maxval = 60)
+float floorAtr = input.float(0.18, "Minimum estimated sigma in ATR", minval = 0.02)
+float stopAtr = input.float(1.5, "Stop ATR", minval = 0.25)
+float targetR = input.float(1.4, "Target R", minval = 0.25)
+int maxBars = input.int(12, "Maximum holding bars", minval = 1)
+bool exitMedian = input.bool(true, "Exit when price reaches current median")
+
+if barstate.isfirst and not chart.is_standard
+    runtime.error("Use standard OHLC candles.")
+
+medianOf(array<float> sorted) =>
+    int n = array.size(sorted)
+    int half = int(n / 2)
+    n % 2 != 0 ? array.get(sorted, half) : math.avg(array.get(sorted, half - 1), array.get(sorted, half))
+
+// Use the same window center for every absolute deviation. The current bar is excluded.
+float center = na
+float sigma = na
+if bar_index >= window and barstate.isconfirmed
+    array<float> values = array.new_float()
+    for i = 1 to window
+        array.push(values, close[i])
+    array.sort(values)
+    center := medianOf(values)
+    array<float> deviations = array.new_float()
+    for sample in values
+        array.push(deviations, math.abs(sample - center))
+    array.sort(deviations)
+    sigma := 1.4826 * medianOf(deviations)
+
+float atr = ta.atr(14)
+[_, _, adx] = ta.dmi(14, 14)
+float scale = math.max(sigma, floorAtr * atr[1])
+float z = scale > 0 ? (close - center) / scale : na
+float previousZOnSameBands = scale > 0 ? (close[1] - center) / scale : na
+bool flat = strategy.position_size == 0 and strategy.position_size[1] == 0
+bool valid = barstate.isconfirmed and flat and adx <= maxAdx and atr > 0 and scale > 0
+bool longSignal = valid and previousZOnSameBands < -threshold and z >= -threshold and z < 0
+bool shortSignal = valid and previousZOnSameBands > threshold and z <= threshold and z > 0
+if longSignal or shortSignal
+    int stop = math.max(1, int(math.round(atr * stopAtr / syminfo.mintick)))
+    int target = math.max(1, int(math.round(stop * targetR)))
+    string id = longSignal ? "Median long" : "Median short"
+    strategy.entry(id, longSignal ? strategy.long : strategy.short)
+    strategy.exit("Median bracket", id, loss = stop, profit = target)
+
+if barstate.isconfirmed and strategy.opentrades > 0
+    int age = bar_index - strategy.opentrades.entry_bar_index(0)
+    bool reached = exitMedian and not na(center) and (strategy.position_size > 0 ? close >= center : close <= center)
+    if reached or age + 1 >= maxBars
+        strategy.close_all(comment = reached ? "Median revisit" : "Holding limit")
+
+float highBand = center + threshold * scale
+float lowBand = center - threshold * scale
+plot(center, "Prior-window median", #a47826, linewidth = 2)
+top = plot(highBand, "Upper robust band", #bf533c)
+bottom = plot(lowBand, "Lower robust band", #16806a)
+fill(top, bottom, color.new(#69778a, 94))
+plot(z, "Robust z", display = display.data_window)
+plot(adx, "ADX", display = display.data_window)
+plotshape(longSignal, "Lower band re-entry", shape.triangleup, location.belowbar, #16806a, size = size.tiny)
+plotshape(shortSignal, "Upper band re-entry", shape.triangledown, location.abovebar, #bf533c, size = size.tiny)

@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+indicator("YourQuant Anchored VWAP Reclaims", overlay = true)
+
+string anchor = input.string("Week", "Reset", options = ["Day", "Week", "Month", "Manual"])
+int manual = input.time(timestamp("01 Jan 2026 00:00 +0000"), "Manual anchor")
+float source = input.source(hlc3, "Source")
+float outer = input.float(2, "Outer band σ", minval = 0.5, step = 0.25)
+int minBars = input.int(8, "Bars of positive volume before alerts", minval = 2)
+bool showInner = input.bool(true, "Show ±1σ")
+
+bool changed = switch anchor
+    "Day" => timeframe.change("D")
+    "Week" => timeframe.change("W")
+    "Month" => timeframe.change("M")
+    => time >= manual and (barstate.isfirst or time[1] < manual)
+bool enabled = anchor != "Manual" or time >= manual
+
+// Weighted online mean and second moment. An anchor reset starts an independent sample.
+var float totalWeight = 0.0
+var float mean = 0.0
+var float m2 = 0.0
+var int weightedBars = 0
+if changed
+    totalWeight := 0
+    mean := 0
+    m2 := 0
+    weightedBars := 0
+if enabled and volume > 0 and not na(source)
+    float newWeight = totalWeight + volume
+    float delta = source - mean
+    mean += delta * volume / newWeight
+    m2 += volume * delta * (source - mean)
+    totalWeight := newWeight
+    weightedBars += 1
+
+float vwap = enabled and totalWeight > 0 ? mean : na
+float deviation = totalWeight > 0 ? math.sqrt(math.max(0, m2 / totalWeight)) : na
+float top = vwap + outer * deviation
+float bottom = vwap - outer * deviation
+bool above = ta.crossover(close, bottom)
+bool below = ta.crossunder(close, top)
+bool valid = barstate.isconfirmed and not changed and weightedBars > minBars and deviation > 0
+bool reclaimLow = valid and above and close < vwap
+bool reclaimHigh = valid and below and close > vwap
+
+plot(changed ? na : vwap, "VWAP", color = #a47826, linewidth = 2, style = plot.style_linebr)
+bandHigh = plot(changed ? na : top, "Upper band", color = #916c45, style = plot.style_linebr)
+bandLow = plot(changed ? na : bottom, "Lower band", color = #4d8070, style = plot.style_linebr)
+fill(bandHigh, bandLow, color.new(#a47826, 94), fillgaps = false)
+plot(showInner and not changed ? vwap + deviation : na, "+1σ", color.new(#916c45, 50), style = plot.style_linebr)
+plot(showInner and not changed ? vwap - deviation : na, "−1σ", color.new(#4d8070, 50), style = plot.style_linebr)
+plot(weightedBars, "Volume-bearing bars", display = display.data_window)
+plotshape(reclaimLow, "Lower band reclaim", shape.triangleup, location.belowbar, #16806a, size = size.tiny)
+plotshape(reclaimHigh, "Upper band reclaim", shape.triangledown, location.abovebar, #bf533c, size = size.tiny)
+alertcondition(reclaimLow, "Lower band reclaim", "{{ticker}} closed back above its lower anchored VWAP band.")
+alertcondition(reclaimHigh, "Upper band reclaim", "{{ticker}} closed back below its upper anchored VWAP band.")

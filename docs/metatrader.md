@@ -4,6 +4,8 @@ title: MetaTrader 5 pullback EA
 
 # Turn an EMA/RSI pullback into an MT5 test
 
+[Browse the script library](scripts.html) for the full MetaTrader 5 suite and download.
+
 I built an Expert Advisor around a 20/50 EMA trend filter and 14-period RSI. In an uptrend, RSI crossing above 45 on a completed bar is the long trigger. In a downtrend, crossing below 55 is the short trigger. The EA evaluates once when the next bar's data is available.
 
 - [Editable MQL5 source](https://github.com/0xSuleman/yourquant-portfolio/blob/main/metatrader/YourQuantPullback.mq5)

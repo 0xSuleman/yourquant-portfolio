@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+indicator("YourQuant Confirmed Trend Matrix", overlay = true)
+
+string frameA = input.timeframe("60", "Fast context")
+string frameB = input.timeframe("240", "Middle context")
+string frameC = input.timeframe("1D", "Slow context")
+int length = input.int(34, "EMA length", minval = 5)
+float neutral = input.float(0.25, "Neutral zone (ATR)", minval = 0, step = 0.05)
+int votes = input.int(2, "Votes to confirm", minval = 2, maxval = 3)
+bool tint = input.bool(true, "Tint agreed regimes")
+
+int seconds = timeframe.in_seconds()
+if barstate.isfirst and (timeframe.in_seconds(frameA) <= seconds or timeframe.in_seconds(frameB) <= timeframe.in_seconds(frameA) or timeframe.in_seconds(frameC) <= timeframe.in_seconds(frameB))
+    runtime.error("Choose three increasing context timeframes, all above the chart timeframe.")
+
+context(string tf) =>
+    [price, ema, previous, atr, barTime] = request.security(syminfo.tickerid, tf, [close[1], ta.ema(close, length)[1], ta.ema(close, length)[2], ta.atr(14)[1], time_close[1]], lookahead = barmerge.lookahead_on)
+    float normalized = atr > 0 ? (price - ema) / atr : na
+    int bias = not na(normalized) and normalized > neutral and ema > previous ? 1 : not na(normalized) and normalized < -neutral and ema < previous ? -1 : 0
+    [normalized, bias, barTime, ema]
+
+[spreadA, biasA, timeA, emaA] = context(frameA)
+[spreadB, biasB, timeB, emaB] = context(frameB)
+[spreadC, biasC, timeC, emaC] = context(frameC)
+bool ready = not na(spreadA) and not na(spreadB) and not na(spreadC)
+int bullish = (biasA == 1 ? 1 : 0) + (biasB == 1 ? 1 : 0) + (biasC == 1 ? 1 : 0)
+int bearish = (biasA == -1 ? 1 : 0) + (biasB == -1 ? 1 : 0) + (biasC == -1 ? 1 : 0)
+int regime = ready ? bullish >= votes ? 1 : bearish >= votes ? -1 : 0 : 0
+bool flip = barstate.isconfirmed and ready and regime != regime[1]
+
+color up = #16806a
+color down = #bf533c
+color flat = #626f83
+biasText(int bias, bool available) =>
+    not available ? "Warming up" : bias > 0 ? "Up" : bias < 0 ? "Down" : "Neutral"
+
+var table panel = table.new(position.top_right, 4, 5, frame_width = 1, frame_color = flat)
+showRow(int row, string frame, float distance, int bias, int t) =>
+    color ink = bias > 0 ? up : bias < 0 ? down : flat
+    table.cell(panel, 0, row, frame, text_color = chart.fg_color)
+    table.cell(panel, 1, row, biasText(bias, not na(distance)), text_color = ink)
+    table.cell(panel, 2, row, na(distance) ? "—" : str.tostring(distance, "#.00"), text_color = chart.fg_color)
+    table.cell(panel, 3, row, na(t) ? "—" : str.format_time(t, "MM-dd HH:mm", syminfo.timezone), text_color = chart.fg_color)
+
+if barstate.islast
+    table.cell(panel, 0, 0, "Timeframe", text_color = chart.fg_color)
+    table.cell(panel, 1, 0, "Bias", text_color = chart.fg_color)
+    table.cell(panel, 2, 0, "EMA distance (ATR)", text_color = chart.fg_color)
+    table.cell(panel, 3, 0, "Last close", text_color = chart.fg_color)
+    showRow(1, frameA, spreadA, biasA, timeA)
+    showRow(2, frameB, spreadB, biasB, timeB)
+    showRow(3, frameC, spreadC, biasC, timeC)
+    table.cell(panel, 0, 4, "Agreement", text_color = chart.fg_color)
+    table.cell(panel, 1, 4, biasText(regime, ready), text_color = regime > 0 ? up : regime < 0 ? down : flat)
+    table.cell(panel, 2, 4, str.tostring(bullish) + " up", text_color = up)
+    table.cell(panel, 3, 4, str.tostring(bearish) + " down", text_color = down)
+
+plot(emaA, "Fast confirmed EMA", color.new(up, 35), style = plot.style_stepline)
+plot(emaB, "Middle confirmed EMA", color.new(flat, 30), style = plot.style_stepline)
+plot(emaC, "Slow confirmed EMA", color.new(down, 35), style = plot.style_stepline)
+bgcolor(tint and regime != 0 ? color.new(regime > 0 ? up : down, 93) : na)
+alertcondition(flip and regime == 1, "Regime turned up", "Confirmed context turned up on {{ticker}}.")
+alertcondition(flip and regime == -1, "Regime turned down", "Confirmed context turned down on {{ticker}}.")
+alertcondition(flip and regime == 0, "Context agreement ended", "Confirmed timeframes no longer agree on {{ticker}}.")

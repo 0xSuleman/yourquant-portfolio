@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+strategy("YourQuant HTF Breakout Scale-Out", overlay = true, pyramiding = 0,
+    initial_capital = 10000, default_qty_type = strategy.percent_of_equity, default_qty_value = 10,
+    commission_type = strategy.commission.percent, commission_value = 0.05, slippage = 2,
+    process_orders_on_close = false, calc_on_every_tick = false)
+
+string context = input.timeframe("240", "Context timeframe")
+int fast = input.int(20, "Fast context EMA", minval = 2)
+int slow = input.int(50, "Slow context EMA", minval = 3)
+int length = input.int(24, "Prior channel bars", minval = 5)
+float stopAtr = input.float(2, "Stop distance (ATR)", minval = 0.25)
+float firstR = input.float(1, "First target (R)", minval = 0.25)
+float secondR = input.float(2.5, "Second target (R)", minval = 0.5)
+int firstShare = input.int(40, "Percent to close at first target", minval = 10, maxval = 90)
+int hold = input.int(24, "Holding limit in bars", minval = 2)
+bool requireVolume = input.bool(false, "Require relative volume filter")
+float volumeMultiple = input.float(1.15, "Relative volume multiple", minval = 0.25)
+float minSlope = input.float(0.05, "Minimum fast EMA slope in context ATR", minval = 0, step = 0.05)
+
+if barstate.isfirst and (not chart.is_standard or timeframe.in_seconds(context) <= timeframe.in_seconds() or fast >= slow or secondR <= firstR)
+    runtime.error("Use standard candles, a higher context timeframe, increasing EMA lengths and increasing targets.")
+
+[f1, f2, s1, ctxAtr] = request.security(syminfo.tickerid, context, [ta.ema(close, fast)[1], ta.ema(close, fast)[2], ta.ema(close, slow)[1], ta.atr(14)[1]], lookahead = barmerge.lookahead_on)
+float slope = ctxAtr > 0 ? (f1 - f2) / ctxAtr : na
+bool bull = f1 > s1 and slope >= minSlope
+bool bear = f1 < s1 and slope <= -minSlope
+float top = ta.highest(high, length)[1]
+float bottom = ta.lowest(low, length)[1]
+bool crossedUp = ta.crossover(close, top)
+bool crossedDown = ta.crossunder(close, bottom)
+float volumeRef = ta.sma(volume, length)[1]
+float relativeVolume = volumeRef > 0 ? volume / volumeRef : na
+bool liquid = not requireVolume or relativeVolume >= volumeMultiple
+float atr = ta.atr(14)
+bool eligible = barstate.isconfirmed and strategy.position_size == 0 and strategy.position_size[1] == 0 and bar_index > length and atr > 0 and liquid
+bool buy = eligible and bull and crossedUp
+bool sell = eligible and bear and crossedDown
+
+if buy or sell
+    int stopTicks = math.max(1, int(math.round(stopAtr * atr / syminfo.mintick)))
+    int targetOne = math.max(1, int(math.round(stopTicks * firstR)))
+    int targetTwo = math.max(targetOne + 1, int(math.round(stopTicks * secondR)))
+    string id = buy ? "Scale long" : "Scale short"
+    strategy.entry(id, buy ? strategy.long : strategy.short)
+    strategy.exit("First tranche", id, qty_percent = firstShare, loss = stopTicks, profit = targetOne)
+    strategy.exit("Second tranche", id, qty_percent = 100 - firstShare, loss = stopTicks, profit = targetTwo)
+
+if barstate.isconfirmed and strategy.opentrades > 0
+    int age = bar_index - strategy.opentrades.entry_bar_index(0)
+    if age + 1 >= hold
+        strategy.close_all(comment = "Holding limit")
+
+plot(top, "Prior channel high", #16806a)
+plot(bottom, "Prior channel low", #bf533c)
+plot(f1, "Confirmed context EMA", #a47826, linewidth = 2, style = plot.style_stepline)
+plot(relativeVolume, "Relative volume", display = display.data_window)
+plot(slope, "Context slope (ATR)", display = display.data_window)
+plotshape(buy, "Long break", shape.triangleup, location.belowbar, #16806a, size = size.tiny)
+plotshape(sell, "Short break", shape.triangledown, location.abovebar, #bf533c, size = size.tiny)

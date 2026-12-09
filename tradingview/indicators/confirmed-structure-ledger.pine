@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+indicator("YourQuant Confirmed Market Structure", overlay = true, max_lines_count = 150, max_labels_count = 150)
+
+int left = input.int(4, "Pivot left bars", minval = 1)
+int right = input.int(4, "Pivot confirmation bars", minval = 1)
+int maxObjects = input.int(36, "Historical breaks retained", minval = 5, maxval = 120)
+bool showPivot = input.bool(true, "Mark confirmation bar")
+float hi = ta.pivothigh(high, left, right)
+float lo = ta.pivotlow(low, left, right)
+var float activeHigh = na
+var float activeLow = na
+var int highKnownAt = na
+var int lowKnownAt = na
+var int direction = 0
+var array<line> segments = array.new_line()
+var array<label> notes = array.new_label()
+
+addBreak(int known, float price, bool bull, bool reversal) =>
+    color ink = bull ? #16806a : #bf533c
+    string title = reversal ? "Reversal" : "Break"
+    array.push(segments, line.new(known, price, bar_index, price, color = ink, style = line.style_dashed))
+    array.push(notes, label.new(bar_index, price, title, style = bull ? label.style_label_up : label.style_label_down, textcolor = color.white, color = ink, size = size.tiny))
+    if array.size(segments) > maxObjects
+        line.delete(array.shift(segments))
+        label.delete(array.shift(notes))
+
+// Evaluate breaks against previously known levels before updating this bar's pivots.
+bool breakHigh = barstate.isconfirmed and not na(activeHigh) and close > activeHigh
+bool breakLow = barstate.isconfirmed and not na(activeLow) and close < activeLow
+bool reversalHigh = breakHigh and direction < 0
+bool reversalLow = breakLow and direction > 0
+if breakHigh and not breakLow
+    addBreak(highKnownAt, activeHigh, true, reversalHigh)
+    activeHigh := na
+    direction := 1
+if breakLow and not breakHigh
+    addBreak(lowKnownAt, activeLow, false, reversalLow)
+    activeLow := na
+    direction := -1
+
+if barstate.isconfirmed and not na(hi)
+    activeHigh := hi
+    highKnownAt := bar_index
+if barstate.isconfirmed and not na(lo)
+    activeLow := lo
+    lowKnownAt := bar_index
+plot(activeHigh, "Known swing high", #bf533c, style = plot.style_linebr)
+plot(activeLow, "Known swing low", #16806a, style = plot.style_linebr)
+plotshape(showPivot and barstate.isconfirmed and not na(hi), "High became known", shape.circle, location.abovebar, #bf533c, size = size.tiny)
+plotshape(showPivot and barstate.isconfirmed and not na(lo), "Low became known", shape.circle, location.belowbar, #16806a, size = size.tiny)
+alertcondition(breakHigh and not breakLow, "Confirmed high break", "{{ticker}} closed above a known swing high.")
+alertcondition(breakLow and not breakHigh, "Confirmed low break", "{{ticker}} closed below a known swing low.")

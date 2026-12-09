@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+indicator("YourQuant Volatility Compression Lab")
+
+int length = input.int(20, "Bandwidth window", minval = 5)
+int atrLength = input.int(14, "ATR window", minval = 2)
+int ranks = input.int(120, "Percentile lookback", minval = 40, maxval = 2000)
+float squeezeLimit = input.float(20, "Compression percentile", minval = 1, maxval = 45)
+float releaseLimit = input.float(55, "Release percentile", minval = 46, maxval = 99)
+int minSqueeze = input.int(4, "Minimum compression bars", minval = 1)
+int maxWait = input.int(12, "Bars to wait for release", minval = 1)
+bool requireBreak = input.bool(true, "Require 5-bar close breakout")
+
+float basis = ta.sma(close, length)
+float deviation = ta.stdev(close, length)
+float atr = ta.atr(atrLength)
+float bandwidth = math.abs(basis) > 0 ? 4 * deviation / math.abs(basis) : na
+float atrRatio = math.abs(close) > 0 ? atr / math.abs(close) : na
+float bRank = ta.percentrank(bandwidth, ranks)
+float aRank = ta.percentrank(atrRatio, ranks)
+float highRef = ta.highest(high, 5)[1]
+float lowRef = ta.lowest(low, 5)[1]
+bool ready = not na(aRank) and not na(bRank)
+bool compressed = ready and bRank <= squeezeLimit and aRank <= squeezeLimit
+int direction = close > highRef ? 1 : close < lowRef ? -1 : 0
+
+var int run = 0
+var int armedUntil = na
+bool release = false
+if barstate.isconfirmed
+    if compressed
+        run += 1
+        if run >= minSqueeze
+            armedUntil := bar_index + maxWait
+    else
+        run := 0
+        if not na(armedUntil) and bar_index > armedUntil
+            armedUntil := na
+        bool expanding = ready and bRank >= releaseLimit and aRank > squeezeLimit
+        if expanding and not na(armedUntil) and (not requireBreak or direction != 0)
+            release := true
+            armedUntil := na
+
+plot(bRank, "Band width rank", color = #3d65ad, linewidth = 2)
+plot(aRank, "ATR rank", color = #a47826, linewidth = 2)
+hline(squeezeLimit, "Compression", color.new(#6c7a8a, 25))
+hline(releaseLimit, "Release", color.new(#6c7a8a, 25))
+bgcolor(compressed ? color.new(#648eaf, 91) : na)
+plotshape(release, "Confirmed release", shape.diamond, location.top, #a47826, size = size.tiny)
+plot(run, "Consecutive compressed bars", display = display.data_window)
+alertcondition(release, "Confirmed compression release", "Band width and ATR released from compression on {{ticker}}.")

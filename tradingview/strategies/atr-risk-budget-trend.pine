@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+strategy("YourQuant ATR-Risk Trend Model", overlay = true, pyramiding = 0,
+    initial_capital = 10000, commission_type = strategy.commission.percent, commission_value = 0.05, slippage = 2,
+    process_orders_on_close = false, calc_on_every_tick = false)
+
+int atrLength = input.int(14, "ATR length", minval = 2)
+float superFactor = input.float(3, "Supertrend factor", minval = 0.5)
+int filterLength = input.int(100, "Trend EMA", minval = 10)
+float initialStop = input.float(2, "Initial stop ATR", minval = 0.5)
+float trailingStop = input.float(3, "Trailing distance ATR", minval = 0.5)
+float riskFraction = input.float(0.5, "Simulated equity risk %", minval = 0.05, maxval = 2) / 100
+float notionalFraction = input.float(35, "Notional cap % of equity", minval = 1, maxval = 100) / 100
+bool allowShort = input.bool(true, "Allow short simulation")
+if barstate.isfirst and not chart.is_standard
+    runtime.error("Use standard OHLC candles.")
+
+[superLine, superSide] = ta.supertrend(superFactor, atrLength)
+float ema = ta.ema(close, filterLength)
+float atr = ta.atr(atrLength)
+bool flipUp = ta.crossunder(superSide, 0)
+bool flipDown = ta.crossover(superSide, 0)
+float contractStep = nz(syminfo.mincontract, 1)
+float distance = math.max(syminfo.mintick, initialStop * atr)
+int lossTicks = math.max(1, int(math.ceil(distance / syminfo.mintick)))
+float perUnitLoss = strategy.convert_to_account(lossTicks * syminfo.mintick * syminfo.pointvalue)
+float perUnitNotional = strategy.convert_to_account(close * syminfo.pointvalue)
+float maxUnits = perUnitLoss > 0 and perUnitNotional > 0 and strategy.equity > 0 ? math.min(strategy.equity * riskFraction / perUnitLoss, strategy.equity * notionalFraction / perUnitNotional) : 0
+float units = contractStep > 0 ? math.floor(maxUnits / contractStep) * contractStep : 0
+
+bool canEnter = barstate.isconfirmed and bar_index > filterLength and strategy.position_size == 0 and strategy.position_size[1] == 0 and units > 0
+bool longSignal = canEnter and flipUp and close > ema
+bool shortSignal = canEnter and flipDown and close < ema and allowShort
+var float pendingDistance = na
+var float liveStop = na
+var float extreme = na
+
+if longSignal or shortSignal
+    pendingDistance := lossTicks * syminfo.mintick
+    string id = longSignal ? "Budget long" : "Budget short"
+    strategy.entry(id, longSignal ? strategy.long : strategy.short, qty = units)
+    strategy.exit("Protected exit", id, loss = lossTicks)
+
+if barstate.isconfirmed and strategy.position_size != 0
+    bool isLong = strategy.position_size > 0
+    bool firstBar = strategy.position_size[1] == 0
+    if firstBar
+        extreme := isLong ? high : low
+        liveStop := strategy.position_avg_price + (isLong ? -pendingDistance : pendingDistance)
+    else
+        extreme := isLong ? math.max(extreme, high) : math.min(extreme, low)
+    float candidate = isLong ? math.floor((extreme - atr * trailingStop) / syminfo.mintick) * syminfo.mintick : math.ceil((extreme + atr * trailingStop) / syminfo.mintick) * syminfo.mintick
+    liveStop := isLong ? math.max(liveStop, candidate) : math.min(liveStop, candidate)
+    if (isLong and close <= liveStop) or (not isLong and close >= liveStop)
+        strategy.close_all(comment = "Trailing threshold at close")
+    else
+        strategy.exit("Protected exit", isLong ? "Budget long" : "Budget short", stop = liveStop)
+else if strategy.position_size == 0
+    extreme := na
+    liveStop := na
+
+plot(superLine, "Supertrend", superSide < 0 ? #16806a : #bf533c)
+plot(ema, "Trend EMA", #68778a)
+plot(strategy.position_size != 0 ? liveStop : na, "Modeled trailing stop", #a47826, linewidth = 2, style = plot.style_linebr)
+plot(units, "Signal-size units", display = display.data_window)
+plot(perUnitLoss * units, "Estimated stop loss in account currency", display = display.data_window)

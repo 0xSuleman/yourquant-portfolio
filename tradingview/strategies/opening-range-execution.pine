@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+strategy("YourQuant Opening Range Execution Lab", overlay = true, pyramiding = 0,
+    initial_capital = 10000, default_qty_type = strategy.percent_of_equity, default_qty_value = 10,
+    commission_type = strategy.commission.percent, commission_value = 0.05, slippage = 2,
+    process_orders_on_close = false, calc_on_every_tick = false)
+
+string zone = input.string("America/New_York", "Session timezone")
+int openHour = input.int(9, "Start hour", minval = 0, maxval = 23)
+int openMinute = input.int(30, "Start minute", minval = 0, maxval = 59)
+int rangeMinutes = input.int(30, "Range length in minutes", minval = 5)
+int entryCutoffHour = input.int(13, "Last signal hour (exclusive)", minval = 1, maxval = 23)
+int flatHour = input.int(15, "Flatten hour (bar close)", minval = 1, maxval = 23)
+int flatMinute = input.int(55, "Flatten minute", minval = 0, maxval = 59)
+float minRange = input.float(0.4, "Minimum opening range (prior ATR)", minval = 0.0)
+float maxRange = input.float(4.0, "Maximum opening range (prior ATR)", minval = 0.1)
+float stopFactor = input.float(0.7, "Stop distance in opening ranges", minval = 0.1)
+float targetR = input.float(2, "Target multiple", minval = 0.25)
+string side = input.string("Both", "Direction", options = ["Both", "Long only", "Short only"])
+
+int duration = int(timeframe.in_seconds() / 60)
+int start = openHour * 60 + openMinute
+int finish = start + rangeMinutes
+int cutoff = entryCutoffHour * 60
+int flatten = flatHour * 60 + flatMinute
+if barstate.isfirst and (not chart.is_standard or not timeframe.isminutes or start % duration != 0 or rangeMinutes % duration != 0 or finish >= cutoff or cutoff > flatten or flatten % duration != 0 or maxRange <= minRange)
+    runtime.error("Use aligned minute candles and ordered same-day range, entry cut-off and flatten times.")
+
+int key = year(time, zone) * 10000 + month(time, zone) * 100 + dayofmonth(time, zone)
+int minuteOfDay = hour(time, zone) * 60 + minute(time, zone)
+int closeMinute = hour(time_close, zone) * 60 + minute(time_close, zone)
+float atrBefore = ta.atr(14)[1]
+var float rangeHigh = na
+var float rangeLow = na
+var float rangeAtr = na
+var int seen = 0
+var bool consistent = false
+var bool ordered = false
+
+if barstate.isconfirmed and (barstate.isfirst or key != key[1])
+    rangeHigh := na
+    rangeLow := na
+    rangeAtr := na
+    seen := 0
+    consistent := false
+    ordered := false
+
+bool inRange = minuteOfDay >= start and minuteOfDay < finish
+if barstate.isconfirmed and inRange
+    if minuteOfDay == start
+        consistent := true
+        rangeAtr := atrBefore
+    consistent := consistent and minuteOfDay == start + duration * seen and closeMinute == minuteOfDay + duration
+    seen += 1
+    rangeHigh := na(rangeHigh) ? high : math.max(high, rangeHigh)
+    rangeLow := na(rangeLow) ? low : math.min(low, rangeLow)
+
+float width = rangeHigh - rangeLow
+float normalized = rangeAtr > 0 ? width / rangeAtr : na
+bool locked = minuteOfDay >= finish and consistent and seen * duration == rangeMinutes
+bool inEntryWindow = locked and closeMinute < cutoff and closeMinute > finish
+bool valid = inEntryWindow and not ordered and strategy.position_size == 0 and normalized >= minRange and normalized <= maxRange
+bool longSignal = barstate.isconfirmed and valid and side != "Short only" and close > rangeHigh and close[1] <= rangeHigh
+bool shortSignal = barstate.isconfirmed and valid and side != "Long only" and close < rangeLow and close[1] >= rangeLow
+if longSignal or shortSignal
+    ordered := true
+    int stop = math.max(1, int(math.round(width * stopFactor / syminfo.mintick)))
+    int target = math.max(1, int(math.round(stop * targetR)))
+    string id = longSignal ? "ORB long" : "ORB short"
+    strategy.entry(id, longSignal ? strategy.long : strategy.short)
+    strategy.exit("Opening range bracket", id, loss = stop, profit = target)
+
+if barstate.isconfirmed and strategy.position_size != 0 and (closeMinute >= flatten or key != key[1])
+    strategy.close_all(comment = "Scheduled flatten", immediately = true)
+
+upper = plot(locked and minuteOfDay < flatten ? rangeHigh : na, "Locked high", #16806a, style = plot.style_linebr)
+lower = plot(locked and minuteOfDay < flatten ? rangeLow : na, "Locked low", #bf533c, style = plot.style_linebr)
+fill(upper, lower, color.new(#6f7b8e, 93), fillgaps = false)
+plot(normalized, "Range in prior ATR", display = display.data_window)
+plotshape(longSignal, "Long at close", shape.triangleup, location.belowbar, #16806a, size = size.tiny)
+plotshape(shortSignal, "Short at close", shape.triangledown, location.abovebar, #bf533c, size = size.tiny)

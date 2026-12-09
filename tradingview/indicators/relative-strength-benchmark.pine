@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+indicator("YourQuant Relative Strength Benchmark")
+
+string benchmark = input.symbol("AMEX:SPY", "Benchmark")
+int length = input.int(40, "Ratio normalization window", minval = 10)
+int smoothing = input.int(5, "Z-score EMA", minval = 1)
+float edge = input.float(1.5, "Alert band", minval = 0.25, step = 0.25)
+bool showRatio = input.bool(false, "Include raw ratio in Data Window")
+
+[reference, refTime] = request.security(benchmark, timeframe.period, [close, time], gaps = barmerge.gaps_on, lookahead = barmerge.lookahead_off, ignore_invalid_symbol = true)
+bool aligned = time == refTime and reference > 0 and close > 0
+float ratio = aligned ? close / reference : na
+float logRatio = aligned ? math.log(ratio) : na
+float center = ta.sma(logRatio, length)
+float sigma = ta.stdev(logRatio, length, false)
+float z = aligned and sigma > 0 ? (logRatio - center) / sigma : na
+float smooth = ta.ema(z, smoothing)
+bool crossUp = ta.crossover(smooth, edge)
+bool crossDn = ta.crossunder(smooth, -edge)
+bool valid = barstate.isconfirmed and aligned and aligned[1] and not na(z) and not na(z[1])
+
+plot(aligned ? z : na, "Raw relative z", color.new(#627586, 58), style = plot.style_linebr)
+plot(aligned ? smooth : na, "Smoothed relative z", #2468aa, linewidth = 2, style = plot.style_linebr)
+plot(showRatio ? ratio : na, "Asset / benchmark", display = display.data_window)
+hline(0, "Rolling mean", color.new(#627586, 45))
+hline(edge, "Relative strength", #16806a)
+hline(-edge, "Relative weakness", #bf533c)
+bgcolor(not aligned ? color.new(#a47826, 90) : na)
+alertcondition(valid and crossUp, "Strength above band", "{{ticker}} relative strength crossed its upper band.")
+alertcondition(valid and crossDn, "Weakness below band", "{{ticker}} relative strength crossed its lower band.")
+
+var table status = table.new(position.top_right, 1, 2)
+if barstate.islast
+    table.cell(status, 0, 0, benchmark, text_color = chart.fg_color)
+    table.cell(status, 0, 1, not aligned ? "Missing matching bar" : na(z) ? "Warming up" : str.tostring(z, "#.00") + " z", text_color = chart.fg_color)
