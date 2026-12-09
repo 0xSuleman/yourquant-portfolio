@@ -118,7 +118,7 @@ export function simulate(bars, lookback = 20, costs = COSTS.base) {
     series.push({ ...bar, upper, lower, signal })
   }
   return {
-    series, trades, fees, drawdown, openPosition: Boolean(position), pendingSignal: Boolean(pending),
+    series, trades, fees, drawdown, openPosition: position, pendingSignal: Boolean(pending),
     equityChange: (equity - INITIAL_EQUITY) / INITIAL_EQUITY,
   }
 }

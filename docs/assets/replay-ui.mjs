@@ -1,4 +1,4 @@
-import { BAR_COUNT, COSTS, pricePath, simulate } from './replay-engine.mjs'
+import { BAR_COUNT, COSTS, pricePath, simulate } from './replay-engine.mjs?v=3'
 
 const colors = {
   gold: '#edbb65',
@@ -97,6 +97,29 @@ function paintChart(canvas, rows, options = {}) {
       ctx.fill()
     }
   })
+
+  const drawFill = (barNumber, price, isEntry) => {
+    const index = barNumber - options.start - 1
+    if (index < 0 || index >= rows.length) return
+    const at = x(index)
+    const level = y(price)
+    ctx.beginPath()
+    ctx.lineWidth = 1.6
+    ctx.strokeStyle = '#f5f0e7'
+    if (isEntry) {
+      ctx.arc(at, level, 4, 0, 2 * Math.PI)
+    } else {
+      ctx.moveTo(at - 3, level - 3)
+      ctx.lineTo(at + 3, level + 3)
+      ctx.moveTo(at - 3, level + 3)
+      ctx.lineTo(at + 3, level - 3)
+    }
+    ctx.stroke()
+  }
+  for (const trade of options.trades ?? []) {
+    drawFill(trade.entryBar, trade.fill, true)
+    if (trade.exitBar) drawFill(trade.exitBar, trade.exitPrice, false)
+  }
 }
 
 function chartSlice(series, limit, end = series.length) {
@@ -128,7 +151,10 @@ if (lab) {
 
   bar.max = BAR_COUNT
   const draw = () => {
-    if (result) paintChart(chart, ...chartSlice(result.series, chart.clientWidth < 420 ? 36 : 64))
+    if (!result) return
+    const [rows, options] = chartSlice(result.series, chart.clientWidth < 420 ? 36 : 64)
+    const trades = result.openPosition ? [...result.trades, result.openPosition] : result.trades
+    paintChart(chart, rows, { ...options, trades })
   }
 
   function update(announce = true) {
@@ -152,7 +178,7 @@ if (lab) {
       const row = document.createElement('tr')
       for (const value of [
         trade.direction === 1 ? 'Long' : 'Short',
-        trade.signalBar, trade.entryBar, trade.exitBar, trade.reason, money.format(trade.net),
+        [trade.signalBar, trade.entryBar, trade.exitBar].join(' → '), trade.reason, money.format(trade.net),
       ]) {
         const cell = document.createElement('td')
         cell.textContent = value
@@ -163,7 +189,7 @@ if (lab) {
     if (!rows.length) {
       const row = document.createElement('tr')
       const cell = document.createElement('td')
-      cell.colSpan = 6
+      cell.colSpan = 4
       cell.textContent = 'No trades have closed at this replay position.'
       row.append(cell)
       rows.push(row)
