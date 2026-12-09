@@ -1,13 +1,5 @@
 import { BAR_COUNT, COSTS, pricePath, simulate } from './replay-engine.mjs?v=3'
 
-const colors = {
-  gold: '#edbb65',
-  green: '#75c3a9',
-  red: '#e99d8c',
-  grid: '#30302a',
-  axis: '#bdb5a8',
-  channel: '#a59d90',
-}
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero' })
 
@@ -20,6 +12,20 @@ function paintChart(canvas, rows, options = {}) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.scale(ratio, ratio)
+  const style = getComputedStyle(canvas)
+  const color = token => style.getPropertyValue(token).trim()
+  const palette = {
+    background: color('--surface'),
+    text: color('--text'),
+    grid: color('--chart-grid'),
+    axis: color('--muted'),
+    channel: color('--chart-channel'),
+    rising: color('--chart-up'),
+    falling: color('--chart-down'),
+    signal: color('--gold'),
+  }
+  ctx.fillStyle = palette.background
+  ctx.fillRect(0, 0, width, height)
 
   const left = 14
   const top = 18
@@ -34,8 +40,8 @@ function paintChart(canvas, rows, options = {}) {
   const y = price => top + (high - price) / (high - low) * (bottom - top)
   const x = index => left + barWidth * (index + .5)
   ctx.font = '11px ui-monospace, Menlo, monospace'
-  ctx.strokeStyle = colors.grid
-  ctx.fillStyle = colors.axis
+  ctx.strokeStyle = palette.grid
+  ctx.fillStyle = palette.axis
   ctx.textBaseline = 'middle'
 
   for (let i = 0; i <= 4; i += 1) {
@@ -66,9 +72,11 @@ function paintChart(canvas, rows, options = {}) {
     channelRows.forEach((row, index) => ctx.lineTo(x(first + index), y(row.upper)))
     for (let i = rows.length - 1; i >= first; i -= 1) ctx.lineTo(x(i), y(rows[i].lower))
     ctx.closePath()
-    ctx.fillStyle = '#a59d900d'
+    ctx.fillStyle = palette.channel
+    ctx.globalAlpha = 0.08
     ctx.fill()
-    ctx.strokeStyle = colors.channel
+    ctx.globalAlpha = 1
+    ctx.strokeStyle = palette.channel
     ctx.lineWidth = 1
     ctx.setLineDash([4, 4])
     ctx.stroke()
@@ -77,19 +85,21 @@ function paintChart(canvas, rows, options = {}) {
 
   rows.forEach((row, index) => {
     const at = x(index)
-    const color = row.close >= row.open ? colors.green : colors.red
-    ctx.fillStyle = color
-    ctx.strokeStyle = color
+    const rising = row.close >= row.open
+    ctx.strokeStyle = rising ? palette.rising : palette.falling
+    ctx.fillStyle = rising ? palette.background : palette.falling
     ctx.beginPath()
     ctx.moveTo(at, y(row.high))
     ctx.lineTo(at, y(row.low))
     ctx.stroke()
     const candleWidth = Math.max(2, barWidth * .54)
-    ctx.fillRect(at - candleWidth / 2, Math.min(y(row.open), y(row.close)), candleWidth,
-      Math.max(1.25, Math.abs(y(row.open) - y(row.close))))
+    const bodyY = Math.min(y(row.open), y(row.close))
+    const bodyHeight = Math.max(1.25, Math.abs(y(row.open) - y(row.close)))
+    ctx.fillRect(at - candleWidth / 2, bodyY, candleWidth, bodyHeight)
+    if (rising) ctx.strokeRect(at - candleWidth / 2, bodyY, candleWidth, bodyHeight)
     if (row.signal) {
       const marker = row.signal === 1 ? y(row.low) + 6 : y(row.high) - 6
-      ctx.fillStyle = colors.gold
+      ctx.fillStyle = palette.signal
       ctx.beginPath()
       ctx.moveTo(at, marker)
       ctx.lineTo(at - 4, marker + 6 * row.signal)
@@ -106,7 +116,7 @@ function paintChart(canvas, rows, options = {}) {
     const level = y(price)
     ctx.beginPath()
     ctx.lineWidth = 1.6
-    ctx.strokeStyle = '#f5f0e7'
+    ctx.strokeStyle = palette.text
     if (isEntry) {
       ctx.arc(at, level, 4, 0, 2 * Math.PI)
     } else {
@@ -167,7 +177,7 @@ if (lab) {
     byId('trades').textContent = result.trades.length
     byId('fees').textContent = money.format(result.fees)
     const close = result.series.at(-1).close.toFixed(2)
-    chart.setAttribute('aria-label', 'Synthetic Donchian replay through bar ' + count + ', last close ' + close + ' price units.')
+    chart.setAttribute('aria-label', 'Synthetic Donchian replay through bar ' + count + ', last close ' + close + ' price units. Hollow candles rise, filled candles fall.')
     const status = result.openPosition ? 'An open position is marked to the close.' :
       result.pendingSignal ? 'A signal is waiting for the next bar.' : 'No open position or pending signal.'
     byId('ledger-note').textContent = 'Closed trades through bar ' + count + '. ' + status
