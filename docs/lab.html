@@ -7,7 +7,6 @@ replay: true
 <div class="shell lab section" data-lab>
   <a class="back-link" href="./#work">← Selected work</a>
   <div class="lab-head">
-    <p class="eyebrow">Interactive research demo</p>
     <h1>Strategy Replay Lab</h1>
     <p class="intro">Step through a Donchian breakout. Change execution costs and see which fills, costs, and drawdown reach the ledger.</p>
   </div>
@@ -26,8 +25,7 @@ replay: true
     </aside>
     <section class="terminal lab-terminal" aria-labelledby="replay-title">
       <div class="terminal-header">
-        <div><h2 class="terminal-title" id="replay-title">Donchian Breakout</h2><p class="terminal-subtitle">240 synthetic candles</p></div>
-        <span class="status"><span></span> Simulation</span>
+        <div><h2 class="terminal-title" id="replay-title">Donchian breakout</h2><p class="terminal-subtitle">Replay on 240 synthetic candles</p></div>
       </div>
       <div class="terminal-plot">
         <canvas id="lab-chart" role="img" aria-label="Replay chart"></canvas>
@@ -59,7 +57,7 @@ replay: true
   </div>
 
   <section class="model section" id="model">
-    <div class="section-head"><div><p class="eyebrow">Methodology</p><h2>How orders are simulated</h2></div><a class="text-action" href="https://github.com/0xSuleman/yourquant-portfolio/blob/main/docs/assets/replay-engine.mjs">Read the replay engine <span aria-hidden="true">↗</span></a></div>
+    <div class="section-head"><h2>How orders are simulated</h2><a class="text-action" href="https://github.com/0xSuleman/yourquant-portfolio/blob/main/docs/assets/replay-engine.mjs">Read the replay engine <span aria-hidden="true">↗</span></a></div>
     <div class="project-grid model-grid">
       <article class="project"><h3>Signal and size</h3><p>A close crosses the prior channel after warmup. The following open determines the market fill. Each entry uses 10% of current equity and a stop two ATR away, based on the signal bar. The target is twice that distance.</p></article>
       <article class="project"><h3>Intrabar uncertainty</h3><p>A stop gap fills at the adverse open plus slippage. A target fills at its limit. If both are touched after the open and the sequence is unknown, the stop goes first.</p></article>

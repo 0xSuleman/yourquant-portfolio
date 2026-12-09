@@ -6,6 +6,7 @@ const colors = {
   red: '#e99d8c',
   grid: '#30302a',
   axis: '#bdb5a8',
+  channel: '#a59d90',
 }
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero' })
@@ -65,9 +66,9 @@ function paintChart(canvas, rows, options = {}) {
     channelRows.forEach((row, index) => ctx.lineTo(x(first + index), y(row.upper)))
     for (let i = rows.length - 1; i >= first; i -= 1) ctx.lineTo(x(i), y(rows[i].lower))
     ctx.closePath()
-    ctx.fillStyle = '#edbb6510'
+    ctx.fillStyle = '#a59d900d'
     ctx.fill()
-    ctx.strokeStyle = '#c99c56'
+    ctx.strokeStyle = colors.channel
     ctx.lineWidth = 1
     ctx.setLineDash([4, 4])
     ctx.stroke()
