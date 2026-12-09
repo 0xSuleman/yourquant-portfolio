@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+//@version=6
+strategy("YourQuant Donchian Breakout Replay", overlay = true, pyramiding = 0, initial_capital = 10000, default_qty_type = strategy.percent_of_equity, default_qty_value = 10, commission_type = strategy.commission.percent, commission_value = 0.05, slippage = 2, calc_on_every_tick = false, process_orders_on_close = false)
+
+int length = input.int(20, "Channel lookback", minval = 2)
+int atrLength = input.int(14, "ATR lookback", minval = 2)
+float stopMultiple = input.float(2.0, "Stop distance in ATR", minval = 0.1)
+float targetR = input.float(2.0, "Target in R", minval = 0.1)
+float upper = ta.highest(high, length)[1]
+float lower = ta.lowest(low, length)[1]
+bool ready = bar_index >= length + 1
+bool up = ta.crossover(close, upper)
+bool down = ta.crossunder(close, lower)
+bool longSignal = barstate.isconfirmed and ready and up
+bool shortSignal = barstate.isconfirmed and ready and down
+float atr = ta.atr(atrLength)
+bool eligible = strategy.position_size == 0 and not na(atr) and atr > 0
+
+if eligible and (longSignal or shortSignal)
+    int stopTicks = math.max(1, int(math.round(atr * stopMultiple / syminfo.mintick)))
+    int targetTicks = math.max(1, int(math.round(stopTicks * targetR)))
+    if longSignal
+        strategy.entry("Long", strategy.long)
+        strategy.exit("Long bracket", "Long", loss = stopTicks, profit = targetTicks)
+    else
+        strategy.entry("Short", strategy.short)
+        strategy.exit("Short bracket", "Short", loss = stopTicks, profit = targetTicks)
+
+hi = plot(upper, "Prior channel high", color.teal)
+lo = plot(lower, "Prior channel low", color.orange)
+fill(hi, lo, color.new(color.teal, 93))
+plotshape(longSignal, "Long signal", shape.triangleup, location.belowbar, color.teal, size = size.small)
+plotshape(shortSignal, "Short signal", shape.triangledown, location.abovebar, color.orange, size = size.small)

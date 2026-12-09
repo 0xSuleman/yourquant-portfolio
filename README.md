@@ -1,0 +1,19 @@
+# YourQuant | Trading software portfolio
+
+I turn written trading rules into TradingView alerts, reproducible strategy tests, and MetaTrader 5 Expert Advisors. Each example includes editable source and the rules needed to review it.
+
+| What you need | Example | Evidence |
+| --- | --- | --- |
+| Alerts that agree with the chart | [Donchian Close Alerts](docs/tradingview.md#confirmed-alerts) | Pine v6 compiler check and a stable alert ID for each confirmed bar |
+| A strategy that uses the indicator's signals | [Donchian Breakout Replay](docs/tradingview.md#companion-strategy) | Same channel rule, explicit next-bar fills, ATR brackets and transaction costs |
+| An EA with risk controls and diagnostics | [EMA/RSI Pullback EA](docs/metatrader.md) | Editable MQL5, MetaEditor binary and Strategy Tester instructions |
+| Evidence before automating a hypothesis | [ENA VWAP Session Study](docs/research.md) | Earlier research and existing Pine strategy, with negative baseline results documented |
+| Multi-timeframe chart workflows | [Fenie](https://github.com/0xSuleman/Fenie) | Existing public TradingView extension |
+
+[Browse the portfolio](https://0xsuleman.github.io/yourquant-portfolio/) · [Buyer demand and project selection](docs/market-research.md)
+
+These are independent engineering examples. Backtests are simulations. The MT5 example runs in Strategy Tester.
+
+## Source use
+
+The Donchian and MT5 examples are available under the [MIT License](LICENSE). The existing ENA strategy retains its [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/) terms. The research writeup credits the VWAP calculation it builds on.

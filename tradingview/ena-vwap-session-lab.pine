@@ -1,0 +1,143 @@
+// This source code is subject to Mozilla Public License 2.0: https://mozilla.org/MPL/2.0/
+//@version=6
+strategy("ENA VWAP Session Lab - Web",overlay=true,initial_capital=10000,pyramiding=0,commission_type=strategy.commission.percent,commission_value=0.05,slippage=4,backtest_fill_limits_assumption=1,process_orders_on_close=false,margin_long=100,margin_short=100)
+family=input.string("Outer-band re-entry","Signal family",options=["Inner-band re-entry","Outer-band re-entry","VWAP recapture","Session reclaim","Session breakout"])
+hold=input.int(12,"Time stop (15m bars)",options=[6,12,24])
+minRR=input.float(1.0,"Minimum estimated net RR",minval=0.1)
+riskPct=input.float(0.5,"Risk %",minval=0.01,maxval=2)
+start=input.time(timestamp("01 Jul 2026 00:00 +0000"),"Start UTC")
+finish=input.time(timestamp("31 Oct 2026 00:00 +0000"),"End UTC")
+if barstate.isfirst and (ticker.standard(syminfo.tickerid)!="BINANCE:ENAUSDT.P" or timeframe.period!="15" or not chart.is_standard)
+    runtime.error("Use standard BINANCE:ENAUSDT.P 15m candles")
+// User's HL2 daily VWAP and volume-weighted second moment.
+var float pv=0.0
+var float vv=0.0
+var float p2v=0.0
+newDay=timeframe.change("D")
+pv:=(newDay ? 0.0 : pv)+hl2*volume
+vv:=(newDay ? 0.0 : vv)+volume
+p2v:=(newDay ? 0.0 : p2v)+hl2*hl2*volume
+vw=pv/vv
+sd=math.sqrt(math.max(p2v/vv-vw*vw,0))
+p0=plot(vw,"VWAP",color.black,2)
+p1=plot(vw+1.28*sd,"+1.28 sigma",color.gray)
+p2=plot(vw-1.28*sd,"-1.28 sigma",color.gray)
+p3=plot(vw+2.01*sd,"+2.01 sigma",color.red)
+p4=plot(vw-2.01*sd,"-2.01 sigma",color.green)
+p5=plot(vw+2.51*sd,"+2.51 sigma",color.red)
+p6=plot(vw-2.51*sd,"-2.51 sigma",color.green)
+p7=plot(vw+3.09*sd,"+3.09 sigma",color.red)
+p8=plot(vw-3.09*sd,"-3.09 sigma",color.green)
+p9=plot(vw+4.01*sd,"+4.01 sigma",color.red)
+p10=plot(vw-4.01*sd,"-4.01 sigma",color.green)
+fill(p0,p1,color.new(color.gray,92))
+fill(p0,p2,color.new(color.gray,92))
+fill(p1,p3,color.new(color.red,92))
+fill(p2,p4,color.new(color.green,92))
+fill(p3,p5,color.new(color.red,92))
+fill(p4,p6,color.new(color.green,92))
+fill(p5,p7,color.new(color.red,92))
+fill(p6,p8,color.new(color.green,92))
+fill(p7,p9,color.new(color.red,92))
+fill(p8,p10,color.new(color.green,92))
+// Actual chart sessions: New York, DST aware. Completed levels only.
+var levels=array.new_float(6,na)
+var fresh=array.new_bool(6,false)
+type SessionRange
+    float hi=na
+    float lo=na
+    bool complete=false
+var asia=SessionRange.new()
+var london=SessionRange.new()
+f_session(SessionRange r,bool inside,bool before,int ix)=>
+    if inside and not before
+        r.hi:=high
+        r.lo:=low
+        r.complete:=bar_index>0 and time-time[1]==900000
+        array.set(fresh,ix,false)
+        array.set(fresh,ix+1,false)
+    if inside
+        r.hi:=math.max(r.hi,high)
+        r.lo:=math.min(r.lo,low)
+        if time-time[1]!=900000
+            r.complete:=false
+    if not inside and before and r.complete
+        array.set(levels,ix,r.hi)
+        array.set(levels,ix+1,r.lo)
+        array.set(fresh,ix,true)
+        array.set(fresh,ix+1,true)
+inAsia=not na(time(timeframe.period,"2000-0000:1234567","America/New_York"))
+inLondon=not na(time(timeframe.period,"0200-0500:1234567","America/New_York"))
+f_session(asia,inAsia,inAsia[1],0)
+f_session(london,inLondon,inLondon[1],2)
+[pdh,pdl]=request.security(syminfo.tickerid,"D",[high[1],low[1]],lookahead=barmerge.lookahead_on)
+if newDay or barstate.isfirst
+    array.set(levels,4,pdh)
+    array.set(levels,5,pdl)
+    array.set(fresh,4,not na(pdh))
+    array.set(fresh,5,not na(pdl))
+atr=ta.atr(14)
+int side=0
+float target=na
+float closest=1e10
+for j=0 to 5
+    lev=array.get(levels,j)
+    isLow=j%2==1
+    touched=array.get(fresh,j) and (isLow ? low<lev : high>lev)
+    reclaim=touched and (isLow ? close>lev : close<lev)
+    breakout=touched and (isLow ? close<lev and close<vw : close>lev and close>vw)
+    if (family=="Session reclaim" and reclaim or family=="Session breakout" and breakout) and math.abs(close-lev)<closest
+        closest:=math.abs(close-lev)
+        side:=family=="Session reclaim" ? (isLow ? 1 : -1) : (isLow ? -1 : 1)
+        target:=family=="Session reclaim" ? vw : close+side*2*atr
+    if touched
+        array.set(fresh,j,false)
+mult=family=="Outer-band re-entry" ? 2.01 : 1.28
+lo=vw-mult*sd
+hi=vw+mult*sd
+if family=="Inner-band re-entry" or family=="Outer-band re-entry"
+    side:=close[1]<lo[1] and close>=lo and close<vw ? 1 : close[1]>hi[1] and close<=hi and close>vw ? -1 : 0
+    target:=vw
+if family=="VWAP recapture"
+    side:=close[1]<=vw[1] and close>vw ? 1 : close[1]>=vw[1] and close<vw ? -1 : 0
+    target:=vw+side*2.01*sd
+st=side==1 ? math.floor((close-atr)/syminfo.mintick)*syminfo.mintick : math.ceil((close+atr)/syminfo.mintick)*syminfo.mintick
+target:=side==1 ? math.floor(target/syminfo.mintick)*syminfo.mintick : math.ceil(target/syminfo.mintick)*syminfo.mintick
+entryEst=side==1 ? math.ceil((close+math.max(close*0.0002,syminfo.mintick))/syminfo.mintick-1e-9)*syminfo.mintick : math.floor((close-math.max(close*0.0002,syminfo.mintick))/syminfo.mintick+1e-9)*syminfo.mintick
+stopEst=side==1 ? math.floor((st-math.max(st*0.0002,syminfo.mintick))/syminfo.mintick+1e-9)*syminfo.mintick : math.ceil((st+math.max(st*0.0002,syminfo.mintick))/syminfo.mintick-1e-9)*syminfo.mintick
+riskUnit=side*(entryEst-stopEst)+0.0005*(entryEst+stopEst)
+rewardUnit=side*(target-entryEst)-0.0005*(entryEst+target)
+rr=riskUnit>0 ? rewardUnit/riskUnit : na
+var int dayBars=0
+var bool completeDay=false
+if newDay
+    dayBars:=0
+    completeDay:=true
+if bar_index>0 and time-time[1]!=900000
+    completeDay:=false
+dayBars+=1
+// Ten days warmup mirrors the minimum seasonal-volume feature history in Python.
+ready=completeDay and dayBars>=4 and bar_index>=960
+window=time_close>=start+10800000 and time_close<finish-21600000
+qty=riskUnit>0 ? math.floor(math.min(strategy.equity*riskPct/100/riskUnit,strategy.equity/entryEst)) : 0
+var float activeStop=na
+var float activeTarget=na
+admit=barstate.isconfirmed and ready and window and side!=0 and side*(target-close)>0 and rr>=minRR
+if admit and strategy.position_size==0 and qty>=1 and qty*entryEst>=5
+    activeStop:=st
+    activeTarget:=target
+    strategy.entry("Research",side==1 ? strategy.long : strategy.short,qty=qty)
+    strategy.exit("Bracket","Research",stop=activeStop,limit=activeTarget)
+if strategy.position_size!=0
+    strategy.exit("Bracket","Research",stop=activeStop,limit=activeTarget)
+    if bar_index-strategy.opentrades.entry_bar_index(0)+1>=hold
+        strategy.close("Research",comment="Time stop")
+plot(strategy.position_size!=0 ? activeStop : na,"Stop",color.red,style=plot.style_linebr)
+plot(strategy.position_size!=0 ? activeTarget : na,"Target",color.blue,style=plot.style_linebr)
+plotshape(admit and side==1,"Long candidate",shape.triangleup,location.belowbar,color.teal,size=size.tiny)
+plotshape(admit and side==-1,"Short candidate",shape.triangledown,location.abovebar,color.red,size=size.tiny)
+var panel=table.new(position.top_right,1,3)
+if barstate.islast
+    table.cell(panel,0,0,"RESEARCH: No validated alpha",bgcolor=color.orange,text_color=color.black)
+    table.cell(panel,0,1,family,bgcolor=color.white,text_color=color.black)
+    table.cell(panel,0,2,"Price/session only. Binance flow/OI/funding tested in Python.",bgcolor=color.white,text_color=color.black)
