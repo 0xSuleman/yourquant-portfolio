@@ -1,0 +1,79 @@
+---
+title: YourQuant Trading Systems
+description: Custom TradingView indicators, MetaTrader 5 automation, and reproducible strategy research. Explore source code and a working replay.
+wide: true
+replay: true
+---
+<div class="hero">
+  <div class="shell hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="eyebrow-rule"></span> Trading systems engineering</p>
+      <h1>Your trading rules.<br><em>Built to verify.</em></h1>
+      <p class="intro">I build TradingView indicators, MT5 Expert Advisors, and backtests that make every signal and fill traceable.</p>
+      <div class="actions">
+        <a class="button primary" href="#work">View selected work <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" href="lab.html">Open replay lab <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+    <figure class="terminal" data-preview>
+      <div class="terminal-header">
+        <div>
+          <p class="terminal-title">Donchian Breakout</p>
+          <p class="terminal-subtitle">Synthetic candles · Replay preview</p>
+        </div>
+        <span class="status"><span></span> Simulation</span>
+      </div>
+      <div class="terminal-plot">
+        <canvas id="preview-chart" role="img" aria-label="Synthetic candlestick chart with a Donchian channel and a breakout signal"></canvas>
+        <noscript><p class="chart-fallback">Enable JavaScript to draw the replay preview. The case study explains the same signal rules.</p></noscript>
+      </div>
+      <figcaption class="terminal-footer">
+        <span><i class="legend-line"></i> Prior channel</span>
+        <span><i class="legend-mark"></i> Signal close</span>
+        <a href="lab.html">Inspect fills <span aria-hidden="true">↗</span></a>
+      </figcaption>
+    </figure>
+  </div>
+</div>
+
+<section class="shell work section" id="work" aria-labelledby="work-title">
+  <div class="section-head">
+    <div><p class="eyebrow">Portfolio</p><h2 id="work-title">Selected work</h2></div>
+    <p>Explore the rules, source code, and validation behind each build.</p>
+  </div>
+  <div class="project-grid">
+    <article class="project project-feature">
+      <div class="project-copy">
+        <p class="project-type">TradingView · Pine Script v6</p>
+        <h3>One rule for alerts and backtests</h3>
+        <p>Donchian signals trigger on confirmed candles. The companion strategy keeps signal timestamps separate from fills and models fees and slippage.</p>
+        <a class="text-action" href="tradingview.html">View indicator and strategy <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="project-diagram" aria-label="Workflow from bar close to confirmed signal to next bar fill">
+        <span>Bar close</span><span aria-hidden="true">↓</span><span>Confirmed signal</span><span aria-hidden="true">↓</span><span>Next bar fill</span>
+      </div>
+    </article>
+
+    <article class="project">
+      <p class="project-type">MetaTrader 5 · MQL5</p>
+      <h3>Risk controls inside an EA</h3>
+      <p>EMA and RSI signals with ATR brackets, equity-based sizing, broker lot rounding, spread checks, and rejection diagnostics.</p>
+      <a class="text-action" href="metatrader.html">View the EA and source <span aria-hidden="true">↗</span></a>
+    </article>
+
+    <article class="project">
+      <p class="project-type">Quant research · VWAP</p>
+      <h3>Five hypotheses tested after costs</h3>
+      <p>Compare session and VWAP rules across evaluation periods. The case study shows which baselines failed and why the filter did not pass validation.</p>
+      <a class="text-action" href="research.html">Read the research <span aria-hidden="true">↗</span></a>
+    </article>
+  </div>
+  <a class="other-work" href="https://github.com/0xSuleman/Fenie"><strong>Fenie</strong> <span>Multi-timeframe chart review extension</span> <span aria-hidden="true">↗</span></a>
+</section>
+
+<section class="shell section" id="contact" aria-labelledby="contact-title">
+  <div class="contact-panel">
+    <div><p class="eyebrow">Work with me</p><h2 id="contact-title">Have a setup in mind?</h2><p>Send the platform, the rules, and a chart example. We can agree on what the build should do and how to check it.</p></div>
+    <a class="button primary" href="mailto:l243072@lhr.nu.edu.pk?subject=Trading%20software%20project">Email about a project <span aria-hidden="true">↗</span></a>
+  </div>
+</section>

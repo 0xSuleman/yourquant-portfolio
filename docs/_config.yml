@@ -1,3 +1,9 @@
 title: YourQuant
-description: TradingView indicators, strategy backtests, and MetaTrader 5 Expert Advisors
-theme: jekyll-theme-cayman
+description: Custom trading indicators, strategy backtests, and MetaTrader 5 Expert Advisors.
+url: https://0xsuleman.github.io
+baseurl: /yourquant-portfolio
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: portfolio

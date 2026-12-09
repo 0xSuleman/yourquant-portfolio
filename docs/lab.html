@@ -1,0 +1,64 @@
+---
+title: Strategy Replay Lab
+description: Inspect bar-close signals, simulated fills, fee sensitivity, and drawdown on a reproducible synthetic dataset.
+wide: true
+replay: true
+---
+<div class="shell lab section" data-lab>
+  <a class="back-link" href="./#work">← Selected work</a>
+  <div class="lab-head">
+    <p class="eyebrow">Interactive research demo</p>
+    <h1>Strategy Replay Lab</h1>
+    <p class="intro">Step through a Donchian breakout. Change execution costs and see which fills, costs, and drawdown reach the ledger.</p>
+  </div>
+  <noscript><p>Enable JavaScript to run the simulation. The source and assumptions remain available below.</p></noscript>
+  <div class="lab-grid">
+    <aside class="lab-controls" aria-labelledby="parameters">
+      <h2 id="parameters">Replay settings</h2>
+      <label for="scenario">Price path</label>
+      <select id="scenario"><option value="trend">Trend and reversal</option><option value="range">Sideways range</option><option value="gaps">Gaps and volatility</option></select>
+      <label for="lookback">Channel lookback</label>
+      <select id="lookback"><option value="10">10 bars</option><option value="20" selected>20 bars</option><option value="35">35 bars</option></select>
+      <label for="friction">Execution costs</label>
+      <select id="friction"><option value="base">Base · 5 bp fee + 2 bp slip</option><option value="stress">Stress · 12 bp fee + 8 bp slip</option><option value="none">Zero cost comparison</option></select>
+      <p class="small">Fees apply to each fill. Slippage applies to market entries and stop fills.</p>
+      <a class="text-action" href="#model">Read fill assumptions <span aria-hidden="true">↓</span></a>
+    </aside>
+    <section class="terminal lab-terminal" aria-labelledby="replay-title">
+      <div class="terminal-header">
+        <div><h2 class="terminal-title" id="replay-title">Donchian Breakout</h2><p class="terminal-subtitle">240 synthetic candles</p></div>
+        <span class="status"><span></span> Simulation</span>
+      </div>
+      <div class="terminal-plot">
+        <canvas id="lab-chart" role="img" aria-label="Replay chart"></canvas>
+      </div>
+      <div class="terminal-footer lab-range">
+        <label for="bar">Replay position <output id="bar-count" for="bar">240 / 240</output></label>
+        <input id="bar" type="range" min="40" max="240" value="240">
+      </div>
+    </section>
+  </div>
+  <dl class="metric-grid" id="metrics" aria-label="Replay metrics">
+    <div><dt>Net equity change</dt><dd id="net">—</dd></div>
+    <div><dt>Peak drawdown</dt><dd id="drawdown">—</dd></div>
+    <div><dt>Closed trades</dt><dd id="trades">—</dd></div>
+    <div><dt>Fees paid</dt><dd id="fees">—</dd></div>
+  </dl>
+  <div class="section-head ledger-head"><div><h2>Trade ledger</h2><p class="small" id="ledger-note">Closed trades through the selected candle.</p></div>
+  <button class="button secondary" id="export" type="button" disabled>Download CSV <span aria-hidden="true">↓</span></button></div>
+  <p id="run-summary" class="sr-only" role="status" aria-atomic="true"></p>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Completed trade ledger">
+    <table class="ledger"><thead><tr><th scope="col">Side</th><th scope="col">Signal</th><th scope="col">Entry</th><th scope="col">Exit</th><th scope="col">Exit rule</th><th scope="col">Net P&amp;L</th></tr></thead>
+      <tbody id="ledger-body"><tr><td colspan="6">Start the replay with JavaScript enabled.</td></tr></tbody></table>
+  </div>
+
+  <section class="model section" id="model">
+    <div class="section-head"><div><p class="eyebrow">Methodology</p><h2>How orders are simulated</h2></div><a class="text-action" href="https://github.com/0xSuleman/yourquant-portfolio/blob/main/docs/assets/replay-engine.mjs">Read the replay engine <span aria-hidden="true">↗</span></a></div>
+    <div class="project-grid model-grid">
+      <article class="project"><h3>Signal and size</h3><p>A close crosses the prior channel after warmup. The following open determines the market fill. Each entry uses 10% of current equity and a stop two ATR away, based on the signal bar. The target is twice that distance.</p></article>
+      <article class="project"><h3>Intrabar uncertainty</h3><p>A stop gap fills at the adverse open plus slippage. A target fills at its limit. If both are touched after the open and the sequence is unknown, the stop goes first.</p></article>
+      <article class="project"><h3>Costs and accounting</h3><p>Equity marks open trades to the close. Drawdown uses the running peak. The ledger shows closed trades only. Fixed synthetic price paths isolate execution behavior from market performance.</p></article>
+    </div>
+    <p class="small">This independent model uses percentage slippage and a conservative OHLC fill rule. TradingView’s Pine backtest uses tick slippage and its own broker emulator.</p>
+  </section>
+</div>

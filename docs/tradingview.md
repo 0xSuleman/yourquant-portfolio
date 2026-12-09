@@ -6,6 +6,8 @@ title: TradingView alerts and strategy
 
 I implemented a Donchian breakout as two Pine v6 scripts. The indicator marks the candle that actually confirmed the breakout. The companion strategy uses the same marker rule and models the fill separately.
 
+[Open the interactive Replay Lab](lab.html) to inspect the same signal rule under synthetic trend, range, and gap scenarios. The lab includes its own documented order model and a downloadable ledger.
+
 ## Confirmed alerts
 
 The channel uses the highs and lows of the preceding 20 bars. A long requires the close to cross above that prior channel high. A short requires a cross below the prior channel low. Both decisions wait for the bar to close, so an intrabar wick alone cannot generate a signal.
