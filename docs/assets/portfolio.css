@@ -143,6 +143,13 @@ canvas { display: block; width: 100%; height: 100%; }
 .ledger th { color: var(--muted); background: var(--raised); }
 .ledger td { font-variant-numeric: tabular-nums; border-top: 1px solid var(--line); }
 .ledger td:last-child, .ledger th:last-child { text-align: right; white-space: nowrap; }
+.cost-study { margin-bottom: 2.5rem; }
+.cost-study h2 { font-size: clamp(1.55rem, 1.36rem + .75vw, 2.1rem); }
+.cost-study .small { margin-block: .5rem .75rem; }
+.comparison tbody th { color: var(--text); background: var(--surface); font-weight: 550; border-top: 1px solid var(--line); }
+.comparison td { text-align: right; font-variant-numeric: tabular-nums; }
+.comparison tbody tr[data-selected] { background: var(--gold-wash); }
+.comparison tbody tr[data-selected] th { background: inherit; }
 .model.section { padding-bottom: 0; }
 .model > .small { margin-top: 1rem; }
 

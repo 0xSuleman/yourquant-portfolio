@@ -47,6 +47,17 @@ replay: true
     <div><dt>Closed trades</dt><dd id="trades">—</dd></div>
     <div><dt>Fees paid</dt><dd id="fees">—</dd></div>
   </dl>
+  <section class="cost-study" id="cost-study" aria-labelledby="cost-study-title">
+    <h2 id="cost-study-title">Execution cost sensitivity</h2>
+    <p class="small" id="cost-study-note">Same candles, channel and replay position. Only the fee and slippage assumptions change.</p>
+    <div class="table-wrap" role="region" tabindex="0" aria-labelledby="cost-study-title">
+      <table class="ledger comparison" aria-describedby="cost-study-note">
+        <thead><tr><th scope="col">Cost model</th><th scope="col">Net change</th><th scope="col">Cost impact</th><th scope="col">Drawdown</th></tr></thead>
+        <tbody id="cost-comparison"><tr><td colspan="4">Enable JavaScript to compare the three cost models.</td></tr></tbody>
+      </table>
+    </div>
+    <p class="small">Cost impact measures the equity change against zero costs in percentage points. Slippage can also change bracket prices and which trades close.</p>
+  </section>
   <div class="section-head ledger-head"><div><h2>Trade ledger</h2><p class="small" id="ledger-note">Closed trades through the selected candle.</p></div>
   <button class="button secondary" id="export" type="button" disabled>Download CSV <span aria-hidden="true">↓</span></button></div>
   <p id="run-summary" class="sr-only" role="status" aria-atomic="true"></p>

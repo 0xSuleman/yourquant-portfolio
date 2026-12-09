@@ -2,6 +2,34 @@ import { BAR_COUNT, COSTS, pricePath, simulate } from './replay-engine.mjs?v=3'
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero' })
+const points = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
+const costLabels = { none: 'Zero cost', base: 'Base', stress: 'Stress' }
+
+function renderCostStudy(table, results, selected) {
+  const reference = results.none.equityChange
+  const rows = Object.entries(costLabels).map(([key, label]) => {
+    const row = document.createElement('tr')
+    const title = document.createElement('th')
+    title.scope = 'row'
+    title.textContent = key === selected ? label + ' (shown)' : label
+    row.toggleAttribute('data-selected', key === selected)
+    row.append(title)
+    const run = results[key]
+    const impact = 100 * (run.equityChange - reference)
+    const values = [
+      percent.format(run.equityChange),
+      key === 'none' ? '—' : points.format(impact) + ' pp',
+      percent.format(run.drawdown).replace(/^\+/, ''),
+    ]
+    for (const value of values) {
+      const cell = document.createElement('td')
+      cell.textContent = value
+      row.append(cell)
+    }
+    return row
+  })
+  table.replaceChildren(...rows)
+}
 
 function paintChart(canvas, rows, options = {}) {
   const { width, height } = canvas.getBoundingClientRect()
@@ -170,7 +198,13 @@ if (lab) {
 
   function update(announce = true) {
     const count = Number(bar.value)
-    result = simulate(pricePath(scenario.value).slice(0, count), Number(lookback.value), COSTS[friction.value])
+    const bars = pricePath(scenario.value).slice(0, count)
+    const window = Number(lookback.value)
+    const results = Object.fromEntries(
+      Object.entries(COSTS).map(([key, costs]) => [key, simulate(bars, window, costs)])
+    )
+    result = results[friction.value]
+    renderCostStudy(byId('cost-comparison'), results, friction.value)
     byId('bar-count').value = count + ' / ' + BAR_COUNT
     byId('net').textContent = percent.format(result.equityChange)
     byId('drawdown').textContent = percent.format(result.drawdown).replace(/^\+/, '')
