@@ -1,0 +1,30 @@
+{
+  "registration_commit": "39b1a55a8c6510cacbc44900c2f7bd91cf3746f1",
+  "registration_committed_at": "2026-12-11T14:56:06Z",
+  "rerun_workspace_created_at": "2026-12-11T14:56:22Z",
+  "last_result_written_at": "2026-12-11T14:57:07Z",
+  "original_grid_rows_reproduced": {
+    "discovery": 270,
+    "flow_and_recovery": 192
+  },
+  "unique_configurations": 154,
+  "cost_evaluations_reproduced": 9,
+  "total_evaluations": 471,
+  "eligible_configurations": 0,
+  "execution_tests_passed": 17,
+  "fixture_trade_rows": 700,
+  "market_input_check": {
+    "verified_archives": 1177,
+    "rest_repair_intervals": 5,
+    "reconstructed_ohlcv_and_metrics_match_original": true,
+    "reconstructed_funding_simulator_fields_match_original": true
+  },
+  "results_sha256": {
+    "cost-fixture-trades.csv": "eaf0dd3dc3f07937e353e17cdf96e58ce7dc593c2e786175a0de5abb882cf521",
+    "cost-fixture.csv": "2f1b18a290cc99eaaf33669df5732920d75587b5445476f9dc798987fb4ac3a1",
+    "discovery-results.csv": "8379e884af6c9b06a0c816e7415da1e7b49f13a06b54af8011871a7314f162a8",
+    "discovery-selection-before-later.json": "dc4166be2a052ed383f2efee500de0623488c1b16bc91fca62906b84e61451c2",
+    "flow-selection-before-later.json": "723ec7bcaf162c9ee3c23441c106f516a1d88ef15cf4e40e2a31733e400548f1",
+    "flow-sequence-results.csv": "b1c8f172ac389d8dd2ed031b10415c0b5e5d2d034bd89dc89fd477f8403b678c"
+  }
+}

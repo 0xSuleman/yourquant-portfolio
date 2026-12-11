@@ -10,7 +10,7 @@ I turn written trading rules into TradingView alerts, reproducible strategy test
 | A strategy that uses the indicator's signals | [Donchian Breakout Replay](docs/tradingview.md#companion-strategy) | Same channel rule, explicit next-bar fills, ATR brackets and transaction costs |
 | Review how the model handles fills and costs | [Interactive Strategy Replay Lab](https://0xsuleman.github.io/yourquant-portfolio/lab.html) | Seeded OHLC scenarios, trade ledger, stop-gap and dual-touch policies, cost sensitivity and CSV export |
 | An EA with risk controls and diagnostics | [EMA/RSI Pullback EA](docs/metatrader.md) | Editable MQL5, MetaEditor binary and Strategy Tester instructions |
-| Evidence before automating a hypothesis | [ENA VWAP Session Study](docs/research.md) | Earlier research and existing Pine strategy, with negative baseline results documented |
+| Evidence before automating a hypothesis | [ENA VWAP Session Study](docs/research.md) | Exact UTC splits, committed gates, 154 configurations, [complete rerun and cost fixture](research/ena-vwap) |
 | Multi-timeframe chart workflows | [Fenie](https://github.com/0xSuleman/Fenie) | Existing public TradingView extension |
 
 [Browse the portfolio](https://0xsuleman.github.io/yourquant-portfolio/) · [Buyer demand and project selection](docs/market-research.md)

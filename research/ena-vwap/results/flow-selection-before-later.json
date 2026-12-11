@@ -1,0 +1,7 @@
+{
+  "selected": null,
+  "eligible": [],
+  "number_variants": 64,
+  "protocol_sha256": "6689a76f51e1b7ccc32b35436a2c1d508c98b6872218928158bc25302ce4f667",
+  "warning": "Reused temporal windows; new forward validation required."
+}

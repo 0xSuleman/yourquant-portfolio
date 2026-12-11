@@ -1,0 +1,7 @@
+{
+  "selected": null,
+  "eligible": [],
+  "number_variants": 90,
+  "protocol_sha256": "b958a5f52da212713f997bfd98bd553682a319b24f2c7e77514fe8255cfde151",
+  "warning": "Prior distinct v1 results were viewed. This is hypothesis discovery with temporal checks, not a pristine global holdout."
+}
