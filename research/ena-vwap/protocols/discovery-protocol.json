@@ -1,0 +1,15 @@
+{
+  "purpose": "New research after user clarified no existing entry rules. Prior strict Codex hypothesis is not the user's method.",
+  "status": "Frozen before outcomes for these new families; prior different hypothesis results already viewed. Later windows are temporal checks, not a globally pristine holdout.",
+  "families": ["VWAP 1.28 sigma close reentry", "VWAP 2.01 sigma close reentry", "VWAP recapture continuation toward 2.01 sigma", "Completed session/previous-day first sweep reclaim toward VWAP", "Completed session/previous-day first closing breakout with VWAP alignment"],
+  "holding_bars": [6,12,24],
+  "filters": ["none", "adverse taker imbalance >=15%", "directional taker imbalance >=15%", "closed 4h ENA regime alignment (reversion avoids fighting established trend; continuation follows trend)", "15m-lagged OI change falling <=-0.25%", "15m-lagged OI change rising >=0.25%"],
+  "thresholds_not_searched": {"flow":0.15,"OI_change":0.0025,"risk_atr":1.0,"minimum_estimated_net_RR":1.0,"breakout_target_ATR":2.0,"risk_pct":0.5,"notional_cap":1.0},
+  "sessions": "Chart actual America/New_York: Asia 20-00, London 02-05. Completed most-recent levels, first strict trade-through consumes. Previous day UTC. PW/PM used as descriptive obstacles only in old hypothesis.",
+  "entry": "Next 15m open, signal known only at close. Fixed stop at signal close minus direction*ATR; fixed VWAP/band/2ATR target. No same-bar exit before entry.",
+  "selection": "90 variants; train >=100 executed trades, validation >=50, train meanR>0, validation meanR>0 and validation PF>=1.1. Rank validation meanR only among eligible; freeze choice before inspecting new family test results. No qualification -> no deployable strategy.",
+  "windows": {"train":["2024-05-01","2026-01-01"],"validation":["2026-01-01","2026-07-01"],"later_check":["2026-07-01","2026-10-31"]},
+  "embargo": "3h each boundary; positions entered earlier must have full outcome contained in phase (max6h checked independently).",
+  "other_data": "Premium, last settled funding, account and top-position ratios recorded; descriptive subgroups only, no posthoc optimized filters. OI lag sensitivity 30/60min.",
+  "execution": "Existing native 1m simulator, 5bp fee per fill, 2bp adverse slippage min one current tick, actual funding. Current tick assumption not historical exchange rule reconstruction. No capacity claim."
+}

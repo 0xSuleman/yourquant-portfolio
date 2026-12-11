@@ -1,0 +1,14 @@
+{
+  "purpose":"Targeted follow-up after the user asked for alpha. Investigate two diagnosed weaknesses: aggregation hides within-bar flow changes; full VWAP is often too distant. Include other enabled session ranges (NYAM/NYPM) absent from initial Asia/London-focused comparisons.",
+  "status":"Recorded before outcomes for these new variants; all temporal windows have already been used for other research. Findings require a new forward sample.",
+  "families":["outer 2.01sigma close reentry","completed visible-session or previous-day first sweep reclaim"],
+  "sessions":"America/New_York Asia20-00 London02-05 NYAM09:30-11 NYPM13:30-16; NY lunch/RTH disabled in actual chart inputs",
+  "contexts":["none","first10m adverse delta>=10%, final5m directional delta>=10%, final5m price moves toward VWAP","whole15m adverse delta>=15% plus final5m price moves toward VWAP","absolute VWAP change over previous4bars <=0.25 currentATR"],
+  "targets":["frozen VWAP","half distance from signal close to frozen VWAP"],
+  "stops":["1ATR from signal close","signal candle extreme plus0.10ATR, skip risk above3ATR"],
+  "maximum_hold_bars":[6,12],
+  "net_RR_admission":0.5,
+  "selection":"64 variants. train>=100,validation>=50,positive mean netR in both,validation PF>=1.15; rank validation meanR; record choice before later outcomes. No qualification => no strategy.",
+  "windows":{"train":["2024-05-01","2026-01-01"],"validation":["2026-01-01","2026-07-01"],"later":["2026-07-01","2026-10-31"]},
+  "execution":"Same actual1m path, fees/funding/slippage/0.5%risk/1xcap as main study. 3h boundary embargo each side for max3hhold. No OI filter fit. Features known at15mclose only."
+}
